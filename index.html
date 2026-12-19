@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interpolate Web - Haluskan Video 30fps Jadi 60fps</title>
+<meta name="description" content="Upload video dan ubah 30fps menjadi 60fps langsung di browser. Gratis, tanpa install aplikasi, video tidak dikirim ke server.">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:linear-gradient(160deg,#0b1e3a,#123a6d 55%,#0e5a8a);color:#fff;min-height:100vh;padding:20px 14px 40px}
+.wrap{max-width:640px;margin:0 auto}
+h1{font-size:28px;text-align:center;margin:10px 0 6px}
+.sub{text-align:center;opacity:.85;font-size:14px;margin-bottom:20px;line-height:1.5}
+.card{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:18px}
+.drop{border:2px dashed rgba(255,255,255,.45);border-radius:14px;padding:28px 14px;text-align:center;cursor:pointer}
+.drop:hover,.drop.over{background:rgba(255,255,255,.12);border-color:#7fd4ff}
+.drop p{font-size:13px;opacity:.8;margin-top:6px}
+video{width:100%;border-radius:12px;margin-top:14px;display:none;background:#000}
+.row{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+label{font-size:13px;opacity:.9;display:block;margin-bottom:5px}
+select{width:100%;padding:11px;border-radius:10px;border:none;font-size:15px;background:#fff;color:#123}
+.col{flex:1;min-width:140px}
+button{width:100%;margin-top:16px;padding:15px;border:none;border-radius:12px;background:#ff8a3d;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+.bar{height:12px;background:rgba(255,255,255,.18);border-radius:99px;margin-top:16px;overflow:hidden;display:none}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#38bdf8,#34d399);transition:width .3s}
+.status{font-size:13px;text-align:center;margin-top:10px;min-height:18px;opacity:.92;line-height:1.5}
+a.dl{display:none;text-align:center;margin-top:14px;padding:15px;border-radius:12px;background:#22c55e;color:#fff;font-weight:700;text-decoration:none;font-size:16px}
+.note{font-size:12.5px;opacity:.78;line-height:1.65;margin-top:16px}
+footer{text-align:center;font-size:12px;opacity:.65;margin-top:22px;line-height:1.7}
+footer a{color:#aee3ff}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Interpolate Web</h1>
+<p class="sub">Haluskan video 30fps jadi 60fps langsung di browser.<br>Tanpa install aplikasi, video tidak dikirim ke server.</p>
+<div class="card">
+<div class="drop" id="drop"><b>Pilih atau jatuhkan video di sini</b>
+<p>MP4, WebM, MOV. Disarankan klip pendek dulu, maksimal sekitar 1 menit.</p></div>
+<input type="file" id="file" accept="video/*" hidden>
+<video id="preview" controls playsinline></video>
+<div class="row">
+<div class="col"><label for="fps">Target frame rate</label>
+<select id="fps"><option value="60" selected>60 fps</option><option value="48">48 fps</option><option value="120">120 fps</option></select></div>
+<div class="col"><label for="mode">Mode gerakan</label>
+<select id="mode"><option value="mci" selected>Halus (motion compensated)</option><option value="blend">Blend (lebih cepat)</option><option value="dup">Duplikat frame (paling cepat)</option></select></div>
+</div>
+<button id="go" disabled>Pilih video dulu</button>
+<div class="bar" id="bar"><i id="fill"></i></div>
+<p class="status" id="status"></p>
+<a class="dl" id="dl" download="video-60fps.mp4">Unduh Video Hasil</a>
+<p class="note">Cara kerja: browser membuat frame perantara di antara frame asli dengan filter minterpolate, jadi gerakan terlihat lebih halus. Prosesnya berjalan di HP atau komputer kamu sendiri, jadi kecepatan tergantung perangkat. Video panjang atau resolusi besar bisa lama dan berat, mulai dari klip pendek 5 sampai 15 detik dulu ya. Audio asli dipertahankan bila formatnya mendukung.</p>
+</div>
+<footer>Terinspirasi aplikasi open source <a href="https://github.com/mininxd/interpolate-app" target="_blank" rel="noopener">Interpolate by mininxd</a>.<br>Dibuat oleh Bintang Scholz.</footer>
+</div>
+<script src="https://unpkg.com/@ffmpeg/ffmpeg@0.11.0/dist/ffmpeg.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let videoFile=null,ffmpeg=null;
+const drop=$('drop'),input=$('file');
+drop.onclick=()=>input.click();
+['dragover','dragenter'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',ev=>{const f=ev.dataTransfer.files[0];if(f)setFile(f)});
+input.onchange=()=>{if(input.files[0])setFile(input.files[0])};
+function setFile(f){videoFile=f;const v=$('preview');v.src=URL.createObjectURL(f);v.style.display='block';$('go').disabled=false;$('go').textContent='Ubah Jadi '+$('fps').value+' fps';$('status').textContent=f.name+' ('+(f.size/1048576).toFixed(1)+' MB)';$('dl').style.display='none'}
+$('fps').onchange=()=>{if(videoFile)$('go').textContent='Ubah Jadi '+$('fps').value+' fps'};
+$('go').onclick=async()=>{
+ if(!videoFile)return;
+ const btn=$('go'),status=$('status'),bar=$('bar'),fill=$('fill');
+ btn.disabled=true;bar.style.display='block';fill.style.width='3%';
+ try{
+  if(!ffmpeg){
+   status.textContent='Memuat mesin video, tunggu sebentar. Unduhan pertama sekitar 30 MB.';
+   const {createFFmpeg,fetchFile}=FFmpeg;
+   ffmpeg=createFFmpeg({log:false,corePath:'https://unpkg.com/@ffmpeg/core@0.11.0/dist/ffmpeg-core.js'});
+   ffmpeg.setProgress(({ratio})=>{if(ratio>0&&ratio<=1)fill.style.width=Math.round(ratio*100)+'%'});
+   await ffmpeg.load();ffmpeg._fetchFile=fetchFile;
+  }
+  status.textContent='Memproses video jadi '+$('fps').value+' fps. Jangan tutup halaman ini ya.';
+  const ext=(videoFile.name.split('.').pop()||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'')||'mp4';
+  const inp='input.'+ext;
+  ffmpeg.FS('writeFile',inp,await ffmpeg._fetchFile(videoFile));
+  const vf="minterpolate=fps="+$('fps').value+":mi_mode="+$('mode').value+":mc_mode=aobmc:me_mode=bidir:vsbmc=1";
+  await ffmpeg.run('-i',inp,'-vf',vf,'-c:v','libx264','-preset','veryfast','-crf','20','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart','output.mp4');
+  const data=ffmpeg.FS('readFile','output.mp4');
+  const url=URL.createObjectURL(new Blob([data.buffer],{type:'video/mp4'}));
+  const dl=$('dl');dl.href=url;dl.download='video-'+$('fps').value+'fps.mp4';dl.style.display='block';
+  $('preview').src=url;fill.style.width='100%';
+  status.textContent='Beres. Video hasil sudah tampil di atas, tinggal unduh.';
+  try{ffmpeg.FS('unlink',inp);ffmpeg.FS('unlink','output.mp4')}catch(e){}
+ }catch(err){console.error(err);status.textContent='Gagal memproses. Coba klip yang lebih pendek, resolusi lebih kecil, atau mode Blend. Detail: '+(err&&err.message?err.message:err)}
+ btn.disabled=false;btn.textContent='Ubah Jadi '+$('fps').value+' fps';
+};
+</script>
+</body>
+</html>
