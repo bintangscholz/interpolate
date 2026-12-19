@@ -51,6 +51,7 @@ footer a{color:#aee3ff}
 <div class="bar" id="bar"><i id="fill"></i></div>
 <p class="status" id="status"></p>
 <a class="dl" id="dl" download="video-60fps.mp4">Unduh Video Hasil</a>
+<a class="dl" id="openres" target="_blank" rel="noopener" style="background:#2563eb">Buka Video Hasil di Tab Baru</a>
 <p class="note">Cara kerja: browser membuat frame perantara di antara frame asli dengan filter minterpolate, jadi gerakan terlihat lebih halus. Prosesnya berjalan di HP atau komputer kamu sendiri, jadi kecepatan tergantung perangkat. Video panjang atau resolusi besar bisa lama dan berat, mulai dari klip pendek 5 sampai 15 detik dulu ya. Audio asli dipertahankan bila formatnya mendukung.</p>
 </div>
 <footer>Terinspirasi aplikasi open source <a href="https://github.com/mininxd/interpolate-app" target="_blank" rel="noopener">Interpolate by mininxd</a>.<br>Dibuat oleh Bintang Scholz.</footer>
@@ -86,10 +87,10 @@ $('go').onclick=async()=>{
   const vf="minterpolate=fps="+$('fps').value+":mi_mode="+$('mode').value+":mc_mode=aobmc:me_mode=bidir:vsbmc=1";
   await ffmpeg.run('-i',inp,'-vf',vf,'-c:v','libx264','-preset','veryfast','-crf','20','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart','output.mp4');
   const data=ffmpeg.FS('readFile','output.mp4');
-  const url=URL.createObjectURL(new Blob([data.buffer],{type:'video/mp4'}));
+  const bytes=new Uint8Array(data.length);bytes.set(data);const blob=new Blob([bytes],{type:'video/mp4'});const url=URL.createObjectURL(blob);window._resultBlob=blob;window._resultName='video-'+$('fps').value+'fps.mp4';
   const dl=$('dl');dl.href=url;dl.download='video-'+$('fps').value+'fps.mp4';dl.style.display='block';
   $('preview').src=url;fill.style.width='100%';
-  status.textContent='Beres. Video hasil sudah tampil di atas, tinggal unduh.';
+  status.textContent='Beres. Video hasil '+(blob.size/1048576).toFixed(1)+' MB sudah tampil di atas, tinggal unduh. Kalau tombol unduh gagal di HP, tekan lama videonya lalu simpan, atau ketuk Buka Video Hasil.';const op=$('openres');op.href=url;op.style.display='block';
   try{ffmpeg.FS('unlink',inp);ffmpeg.FS('unlink','output.mp4')}catch(e){}
  }catch(err){console.error(err);status.textContent='Gagal memproses. Coba klip yang lebih pendek, resolusi lebih kecil, atau mode Blend. Detail: '+(err&&err.message?err.message:err)}
  btn.disabled=false;btn.textContent='Ubah Jadi '+$('fps').value+' fps';
