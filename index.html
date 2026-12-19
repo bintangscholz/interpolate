@@ -47,14 +47,14 @@ footer a{color:#aee3ff}
 <div class="col"><label for="scale">Resolusi hasil</label>
 <select id="scale"><option value="720" selected>Cepat, maks 720p</option><option value="480">Paling cepat, maks 480p</option><option value="0">Asli, paling lama</option></select></div>
 <div class="col"><label for="mode">Mode gerakan</label>
-<select id="mode"><option value="mci" selected>Halus (motion compensated)</option><option value="blend">Blend (lebih cepat)</option><option value="dup">Duplikat frame (paling cepat)</option></select></div>
+<select id="mode"><option value="mci-fast" selected>Halus Cepat (disarankan di HP)</option><option value="blend">Blend (lebih cepat lagi)</option><option value="mci-max">Halus Maksimal (paling lama)</option><option value="dup">Duplikat frame (paling cepat)</option></select></div>
 </div>
 <button id="go" disabled>Pilih video dulu</button>
 <div class="bar" id="bar"><i id="fill"></i></div>
 <p class="status" id="status"></p>
 <a class="dl" id="dl" download="video-60fps.mp4">Unduh Video Hasil</a>
 <a class="dl" id="openres" target="_blank" rel="noopener" style="background:#2563eb">Buka Video Hasil di Tab Baru</a>
-<p class="note">Cara kerja: browser membuat frame perantara di antara frame asli dengan filter minterpolate, jadi gerakan terlihat lebih halus. Prosesnya berjalan di HP atau komputer kamu sendiri, jadi kecepatan tergantung perangkat. Video panjang atau resolusi besar bisa lama dan berat, mulai dari klip pendek 5 sampai 15 detik dulu ya. Audio asli dipertahankan bila formatnya mendukung.</p>
+<p class="note">Cara kerja: browser membuat frame perantara di antara frame asli dengan filter minterpolate, jadi gerakan terlihat lebih halus. Prosesnya berjalan di HP atau komputer kamu sendiri, jadi kecepatan tergantung perangkat. Mode Halus menghitung gerakan tiap frame dan bisa beberapa menit di HP, jadi video di atas 15 detik otomatis memakai mode Blend yang jauh lebih cepat. Audio asli dipertahankan bila formatnya mendukung.</p>
 </div>
 <footer>Terinspirasi aplikasi open source <a href="https://github.com/mininxd/interpolate-app" target="_blank" rel="noopener">Interpolate by mininxd</a>.<br>Dibuat oleh Bintang Scholz.</footer>
 </div>
@@ -68,25 +68,30 @@ drop.onclick=()=>input.click();
 ['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over')}));
 drop.addEventListener('drop',ev=>{const f=ev.dataTransfer.files[0];if(f)setFile(f)});
 input.onchange=()=>{if(input.files[0])setFile(input.files[0])};
-function setFile(f){videoFile=f;const v=$('preview');v.src=URL.createObjectURL(f);v.style.display='block';$('go').disabled=false;$('go').textContent='Ubah Jadi '+$('fps').value+' fps';$('status').textContent=f.name+' ('+(f.size/1048576).toFixed(1)+' MB)';$('dl').style.display='none'}
+function setFile(f){videoFile=f;const v=$('preview');v.src=URL.createObjectURL(f);v.style.display='block';$('go').disabled=false;$('go').textContent='Ubah Jadi '+$('fps').value+' fps';$('status').textContent=f.name+' ('+(f.size/1048576).toFixed(1)+' MB)';$('dl').style.display='none';$('openres').style.display='none';v.onloadedmetadata=()=>{const d=Math.round(v.duration||0);if(d>15){$('mode').value='blend';$('status').textContent=f.name+' ('+(f.size/1048576).toFixed(1)+' MB, '+d+' detik). Karena agak panjang, mode otomatis kupilih Blend biar di HP tidak kelamaan. Mau hasil lebih halus, ganti ke Halus Cepat, tapi siap menunggu beberapa menit.'}else if(d>0){$('mode').value='mci-fast';$('status').textContent=f.name+' ('+(f.size/1048576).toFixed(1)+' MB, '+d+' detik). Siap diubah pakai mode Halus Cepat.'}}}
 $('fps').onchange=()=>{if(videoFile)$('go').textContent='Ubah Jadi '+$('fps').value+' fps'};
 $('go').onclick=async()=>{
  if(!videoFile)return;
  const btn=$('go'),status=$('status'),bar=$('bar'),fill=$('fill');
  btn.disabled=true;bar.style.display='block';fill.style.width='3%';
+ let wakeLock=null;try{if(navigator.wakeLock)wakeLock=await navigator.wakeLock.request('screen')}catch(e){}
+ const startedAt=Date.now();let lastRatio=0;
+ const fmtElapsed=()=>{const s=Math.floor((Date.now()-startedAt)/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+ const tick=setInterval(()=>{if(lastRatio>0&&lastRatio<1)status.textContent='Memproses video jadi '+$('fps').value+' fps, '+Math.round(lastRatio*100)+' persen, sudah jalan '+fmtElapsed()+'. Jangan tutup halaman ini ya.'},1000);
  try{
   if(!ffmpeg){
    status.textContent='Memuat mesin video, tunggu sebentar. Unduhan pertama sekitar 30 MB.';
    const {createFFmpeg,fetchFile}=FFmpeg;
    ffmpeg=createFFmpeg({log:false,corePath:'https://bintangscholz.github.io/interpolate/core-mt.js'});
-   ffmpeg.setProgress(({ratio})=>{if(ratio>0&&ratio<=1)fill.style.width=Math.round(ratio*100)+'%'});
+   ffmpeg.setProgress(({ratio})=>{if(ratio>0&&ratio<=1){lastRatio=ratio;fill.style.width=Math.round(ratio*100)+'%';status.textContent='Memproses video jadi '+$('fps').value+' fps, '+Math.round(ratio*100)+' persen, sudah jalan '+fmtElapsed()+'. Jangan tutup halaman ini ya.'}});
    await ffmpeg.load();ffmpeg._fetchFile=fetchFile;
   }
+  ffmpeg.setProgress(({ratio})=>{if(ratio>0&&ratio<=1){lastRatio=ratio;fill.style.width=Math.round(ratio*100)+'%';status.textContent='Memproses video jadi '+$('fps').value+' fps, '+Math.round(ratio*100)+' persen, sudah jalan '+fmtElapsed()+'. Jangan tutup halaman ini ya.'}});
   status.textContent='Memproses video jadi '+$('fps').value+' fps. Jangan tutup halaman ini ya.';
   const ext=(videoFile.name.split('.').pop()||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'')||'mp4';
   const inp='input.'+ext;
   ffmpeg.FS('writeFile',inp,await ffmpeg._fetchFile(videoFile));
-  const sc=$('scale').value;const scalePart=sc==='0'?'':"scale='if(gt(ih,"+sc+"),-2,iw)':'if(gt(ih,"+sc+"),"+sc+",ih)',";const vf=scalePart+"minterpolate=fps="+$('fps').value+":mi_mode="+$('mode').value+":mc_mode=aobmc:me_mode=bidir:vsbmc=1";
+  const sc=$('scale').value;const scalePart=sc==='0'?'':"scale='if(gt(ih,"+sc+"),-2,iw)':'if(gt(ih,"+sc+"),"+sc+",ih)',";const modeMap={'mci-fast':'mi_mode=mci:mc_mode=obmc:me_mode=bilat:me=hexbs:mb_size=16:search_param=16:scd=none:vsbmc=0','mci-max':'mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1','blend':'mi_mode=blend','dup':'mi_mode=dup'};const vf=scalePart+"minterpolate=fps="+$('fps').value+":"+(modeMap[$('mode').value]||modeMap['mci-fast']);
   await ffmpeg.run('-i',inp,'-vf',vf,'-c:v','libx264','-preset','ultrafast','-crf','23','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart','output.mp4');
   const data=ffmpeg.FS('readFile','output.mp4');
   const bytes=new Uint8Array(data.length);bytes.set(data);const blob=new Blob([bytes],{type:'video/mp4'});const url=URL.createObjectURL(blob);window._resultBlob=blob;window._resultName='video-'+$('fps').value+'fps.mp4';
@@ -95,6 +100,7 @@ $('go').onclick=async()=>{
   status.textContent='Beres. Video hasil '+(blob.size/1048576).toFixed(1)+' MB sudah tampil di atas, tinggal unduh. Kalau tombol unduh gagal di HP, tekan lama videonya lalu simpan, atau ketuk Buka Video Hasil.';const op=$('openres');op.href=url;op.style.display='block';
   try{ffmpeg.FS('unlink',inp);ffmpeg.FS('unlink','output.mp4')}catch(e){}
  }catch(err){console.error(err);status.textContent='Gagal memproses. Coba klip yang lebih pendek, resolusi lebih kecil, atau mode Blend. Detail: '+(err&&err.message?err.message:err)}
+ clearInterval(tick);try{if(wakeLock)await wakeLock.release()}catch(e){}
  btn.disabled=false;btn.textContent='Ubah Jadi '+$('fps').value+' fps';
 };
 </script>
